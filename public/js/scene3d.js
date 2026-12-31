@@ -70,6 +70,23 @@ class SoundFX {
     osc.start(now);
     osc.stop(now + 0.22);
   }
+
+  playPop() {
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(480, now);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.08);
+    gain.gain.setValueAtTime(0.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }
 }
 
 function createFeltNoiseTexture() {
@@ -150,17 +167,15 @@ function createCardFaceTexture(card, mystery = false) {
   const ctx = c.getContext("2d");
 
   const renderBase = (imgObj = null) => {
-    ctx.clearRect(0, 0, 384, 512);
-    // 卡片底板
-    drawRoundedRect(ctx, 8, 8, 368, 496, 28);
+    // 整张铺满底色，避免不透明 3D 材质在圆角外出现黑三角
+    ctx.fillStyle = "#E5D8C5";
+    ctx.fillRect(0, 0, 384, 512);
+    drawRoundedRect(ctx, 8, 8, 368, 496, 24);
     ctx.fillStyle = "#FFFDF9";
     ctx.fill();
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = "#E5D8C5";
-    ctx.stroke();
 
     if (mystery || !card) {
-      drawRoundedRect(ctx, 28, 28, 328, 456, 20);
+      drawRoundedRect(ctx, 26, 26, 332, 460, 18);
       ctx.fillStyle = "#EFE6D8";
       ctx.fill();
       ctx.fillStyle = "#9C8469";
@@ -173,35 +188,35 @@ function createCardFaceTexture(card, mystery = false) {
       return;
     }
 
-    // 上部图文区
-    drawRoundedRect(ctx, 28, 28, 328, 328, 20);
-    ctx.fillStyle = card.accent || "#F5EFE6";
-    ctx.fill();
-
-    if (imgObj) {
-      ctx.save();
-      drawRoundedRect(ctx, 28, 28, 328, 328, 20);
-      ctx.clip();
-      const ratio = Math.max(328 / imgObj.width, 328 / imgObj.height);
-      const dw = imgObj.width * ratio;
-      const dh = imgObj.height * ratio;
-      ctx.drawImage(imgObj, 28 + (328 - dw) / 2, 28 + (328 - dh) / 2, dw, dh);
-      ctx.restore();
-    } else {
-      ctx.font = "156px 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(card.emoji || "🎴", 192, 202);
-    }
-
-    // 下部文字区（大号高对比，远看清晰）
+    // 顶部文字标题区（斜看时永远露在最上方，不被前排卡牌挡字）
     const label = card.label || "";
     const fontSize = label.length <= 4 ? 54 : label.length <= 6 ? 44 : 34;
     ctx.fillStyle = "#2A241E";
     ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, 192, 430, 332);
+    ctx.fillText(label, 192, 74, 336);
+
+    // 中下部图文区
+    drawRoundedRect(ctx, 26, 126, 332, 356, 20);
+    ctx.fillStyle = card.accent || "#F5EFE6";
+    ctx.fill();
+
+    if (imgObj) {
+      ctx.save();
+      drawRoundedRect(ctx, 26, 126, 332, 356, 20);
+      ctx.clip();
+      const ratio = Math.max(332 / imgObj.width, 356 / imgObj.height);
+      const dw = imgObj.width * ratio;
+      const dh = imgObj.height * ratio;
+      ctx.drawImage(imgObj, 26 + (332 - dw) / 2, 126 + (356 - dh) / 2, dw, dh);
+      ctx.restore();
+    } else {
+      ctx.font = "164px 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(card.emoji || "🎴", 192, 312);
+    }
   };
 
   renderBase(null);
@@ -508,10 +523,10 @@ export class TableScene3D {
 
   setViewPreset(preset) {
     if (preset === "table") {
-      // 聚焦自己面前 3D 翻牌板（留出底部 HUD 空间，避免遮挡最前排）
-      this.targetCamPos.set(0, 2.85, 3.65);
+      // 聚焦自己面前 3D 翻牌板（高俯角 + 留出底部 HUD 空间，4 排完整露出）
+      this.targetCamPos.set(0, 3.15, 3.55);
       this.targetYaw = 0;
-      this.targetPitch = -0.84;
+      this.targetPitch = -0.94;
       this.targetFov = 50;
     } else if (preset === "players") {
       // 抬头看全桌朋友额头牌
@@ -521,9 +536,9 @@ export class TableScene3D {
       this.targetFov = 46;
     } else {
       // 默认平衡视角
-      this.targetCamPos.set(0, 2.48, 4.35);
+      this.targetCamPos.set(0, 2.55, 4.4);
       this.targetYaw = 0;
-      this.targetPitch = -0.36;
+      this.targetPitch = -0.38;
       this.targetFov = 50;
     }
   }
@@ -753,17 +768,18 @@ export class TableScene3D {
     const cols = total <= 8 ? 4 : total <= 12 ? 4 : total <= 16 ? 4 : total <= 25 ? 5 : 6;
     const rows = Math.ceil(total / cols);
 
-    const cardW = cols <= 4 ? 0.42 : cols === 5 ? 0.36 : 0.32;
-    const cardH = cardW * 1.32;
+    const cardW = cols <= 4 ? 0.39 : cols === 5 ? 0.34 : 0.3;
+    const cardH = cardW * 1.3;
     const gapX = cardW * 0.16;
-    const gapZ = cardH * 0.24;
+    const rowStepZ = cardH * 0.78;
+    const rowStepY = 0.085; // 梯田式逐排抬高，后排文字不被前排遮挡
 
-    const boardW = cols * (cardW + gapX) + 0.22;
-    const boardD = rows * (cardH * 0.48 + gapZ) + 0.36;
+    const boardW = cols * (cardW + gapX) + 0.24;
+    const boardD = rows * rowStepZ + 0.36;
 
-    // 翻牌板整体摆在自己正前方桌面
-    this.boardGroup.position.set(0, 0.16, 1.92);
-    this.boardGroup.rotation.x = 0.08;
+    // 翻牌板整体摆在自己正前方桌面（略微前移避开底部 HUD）
+    this.boardGroup.position.set(0, 0.16, 1.72);
+    this.boardGroup.rotation.x = 0.06;
 
     // 木质卡座底板
     const tray = new THREE.Mesh(
@@ -782,10 +798,11 @@ export class TableScene3D {
       const r = Math.floor(idx / cols);
       const c = idx % cols;
       const x = (c - (cols - 1) / 2) * (cardW + gapX);
-      const z = (r - (rows - 1) / 2) * (cardH * 0.48 + gapZ) + 0.08;
+      const z = (r - (rows - 1) / 2) * rowStepZ + 0.06;
+      const baseY = 0.04 + (rows - 1 - r) * rowStepY;
 
       const pivot = new THREE.Group();
-      pivot.position.set(x, 0.04, z);
+      pivot.position.set(x, baseY, z);
       this.boardGroup.add(pivot);
 
       const faceTex = this._getCardFaceTexture(card, false);
@@ -798,12 +815,13 @@ export class TableScene3D {
       pivot.add(mesh);
 
       const isFlipped = flippedSet.has(card.id);
-      const targetAngle = isFlipped ? 1.44 : -0.22;
+      const targetAngle = isFlipped ? 1.44 : -0.34;
       pivot.rotation.x = targetAngle;
 
       this.boardCards.set(card.id, {
         pivot,
         mesh,
+        baseY,
         flipped: isFlipped,
         currentAngle: targetAngle,
         targetAngle,
@@ -815,7 +833,7 @@ export class TableScene3D {
     const rec = this.boardCards.get(cardId);
     if (!rec) return;
     rec.flipped = flipped;
-    rec.targetAngle = flipped ? 1.44 : -0.22;
+    rec.targetAngle = flipped ? 1.44 : -0.34;
   }
 
   triggerPuppetEmote(playerId, text, animKind = "bounce") {
@@ -893,7 +911,8 @@ export class TableScene3D {
     for (const [cid, rec] of this.boardCards.entries()) {
       rec.currentAngle = THREE.MathUtils.lerp(rec.currentAngle, rec.targetAngle, flipK);
       rec.pivot.rotation.x = rec.currentAngle;
-      const hoverY = cid === this.hoveredCardId && !rec.flipped ? 0.075 : 0.04;
+      const base = rec.baseY ?? 0.04;
+      const hoverY = cid === this.hoveredCardId && !rec.flipped ? base + 0.035 : base;
       rec.pivot.position.y = THREE.MathUtils.lerp(rec.pivot.position.y, hoverY, flipK);
     }
 

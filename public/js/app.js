@@ -59,6 +59,19 @@ const customCount = $("custom-count");
 const scene3d = new TableScene3D($("scene-root"), {
   onCardClick: (cardId, flipped) => {
     if (!state.room || state.room.status !== "playing") return;
+    // 本地乐观更新剩余计数，公网延迟下也能零卡顿跟手
+    const selfPlayer = state.room.players.find((p) => p.id === state.selfId);
+    if (selfPlayer) {
+      const set = new Set(selfPlayer.flippedIds || []);
+      if (flipped) set.add(cardId);
+      else set.delete(cardId);
+      selfPlayer.flippedIds = Array.from(set);
+      const total = state.room.deck.cards.length;
+      selfPlayer.remainingCount = Math.max(0, total - selfPlayer.flippedIds.length);
+      selfRemaining.textContent = `剩 ${selfPlayer.remainingCount} / ${total} 张`;
+      const selfScoreEl = hudPlayers.querySelector(".player-chip.is-self .player-score");
+      if (selfScoreEl) selfScoreEl.textContent = `剩${selfPlayer.remainingCount}`;
+    }
     net.send({ type: "flip_card", cardId, flipped });
   },
 });
@@ -92,8 +105,9 @@ const net = new NetClient({
     if (msg.type === "emote") {
       const anim = msg.kind === "yes" ? "nod" : msg.kind === "no" ? "shake" : "bounce";
       scene3d.triggerPuppetEmote(msg.playerId, msg.label, anim);
+      scene3d.sound.playPop();
       if (msg.playerId === state.selfId) {
-        showToast(`你发送了：${msg.label}`);
+        spawnSelfEmotePop(msg.label);
       }
     }
   },
@@ -106,6 +120,38 @@ function showToast(text, ms = 2800) {
   state.toastTimer = setTimeout(() => {
     toastBar.classList.add("hidden");
   }, ms);
+}
+
+function spawnSelfEmotePop(label) {
+  const el = document.createElement("div");
+  el.className = "self-emote-pop";
+  el.textContent = label;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1550);
+}
+
+// 原地二次确认：防误触高危按钮（3 秒内再点一次才执行）
+function bindDoubleConfirm(btn, confirmText, onConfirmed) {
+  let timer = null;
+  let armed = false;
+  const origText = btn.textContent;
+  const disarm = () => {
+    armed = false;
+    clearTimeout(timer);
+    btn.textContent = origText;
+    btn.classList.remove("confirm-armed");
+  };
+  btn.addEventListener("click", () => {
+    if (!armed) {
+      armed = true;
+      btn.textContent = confirmText;
+      btn.classList.add("confirm-armed");
+      timer = setTimeout(disarm, 3000);
+    } else {
+      disarm();
+      onConfirmed();
+    }
+  });
 }
 
 function initEntryUI() {
@@ -454,7 +500,7 @@ function bindEvents() {
     });
   });
 
-  $("btn-reset-flips").addEventListener("click", () => {
+  bindDoubleConfirm($("btn-reset-flips"), "确认立起?", () => {
     net.send({ type: "reset_flips" });
   });
 
@@ -465,7 +511,9 @@ function bindEvents() {
   });
 
   btnGuess.addEventListener("click", openGuessModal);
-  btnReveal.addEventListener("click", () => net.send({ type: "reveal_round" }));
+  bindDoubleConfirm(btnReveal, "确认揭晓?", () => {
+    net.send({ type: "reveal_round" });
+  });
   $("btn-next-round").addEventListener("click", () => net.send({ type: "start_game" }));
   $("btn-back-lobby").addEventListener("click", () => net.send({ type: "back_to_lobby" }));
 
