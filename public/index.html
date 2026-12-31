@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Stuck On Me · 3D 额头猜卡牌</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- 全屏 3D 围桌画布 -->
+  <div id="scene-root"></div>
+
+  <!-- 首页进入面板 -->
+  <div id="entry-screen" class="overlay-center">
+    <div class="card entry-card">
+      <div class="brand-row">
+        <span class="brand-badge">3D 派对桌游</span>
+        <h1>Stuck On Me</h1>
+        <p class="subtitle">额头贴牌 · 互相提问 · 翻牌排除 · 抢先猜出自己是谁</p>
+      </div>
+
+      <div class="field">
+        <label for="input-name">你的昵称</label>
+        <input id="input-name" type="text" maxlength="16" placeholder="输入昵称，例如：阿泽" autocomplete="off" />
+      </div>
+
+      <div class="field">
+        <label>毛毡玩偶颜色</label>
+        <div id="color-picker" class="color-picker"></div>
+      </div>
+
+      <div class="entry-actions">
+        <button id="btn-create" class="btn btn-primary">创建房间</button>
+        <div class="join-group">
+          <input id="input-code" type="text" maxlength="6" placeholder="输入房间码" autocomplete="off" />
+          <button id="btn-join" class="btn btn-secondary">加入房间</button>
+        </div>
+      </div>
+
+      <p class="entry-hint">建议搭配微信 / QQ / Discord 语音开黑；支持手机和电脑浏览器直接联机。</p>
+    </div>
+  </div>
+
+  <!-- 房间内 HUD -->
+  <div id="room-hud" class="hud hidden">
+    <!-- 顶部栏 -->
+    <header class="hud-top">
+      <div class="hud-pill room-meta">
+        <button id="btn-copy-link" class="code-btn" title="点击复制邀请链接">
+          <span class="muted">房间</span>
+          <strong id="hud-room-code">----</strong>
+          <span class="copy-tag">复制链接</span>
+        </button>
+        <span class="sep"></span>
+        <span id="hud-deck-name" class="deck-label">常见动物</span>
+        <span id="hud-round" class="muted"></span>
+      </div>
+
+      <div id="hud-players" class="players-strip"></div>
+
+      <div class="hud-pill hud-utils">
+        <button id="btn-mute" class="icon-btn" title="开关音效">🔊</button>
+        <button id="btn-leave" class="text-btn">离开</button>
+      </div>
+    </header>
+
+    <!-- 事件横幅 -->
+    <div id="toast-bar" class="toast hidden"></div>
+
+    <!-- 大厅设置侧栏（仅 lobby 状态显示） -->
+    <aside id="lobby-panel" class="card lobby-panel hidden">
+      <div class="panel-head">
+        <h2>准备发牌</h2>
+        <span id="lobby-count" class="badge">1 / 8 人</span>
+      </div>
+
+      <div class="field">
+        <label for="select-deck">选择卡组</label>
+        <div class="deck-row">
+          <select id="select-deck"></select>
+          <button id="btn-open-custom" class="btn btn-ghost btn-sm">自定义</button>
+        </div>
+      </div>
+
+      <div id="host-controls" class="host-controls">
+        <div class="bot-row">
+          <button id="btn-add-bot" class="btn btn-ghost btn-sm">+ 测试假人（单人预览）</button>
+          <button id="btn-clear-bots" class="btn btn-ghost btn-sm hidden">清空假人</button>
+        </div>
+        <button id="btn-start" class="btn btn-primary btn-full">开始游戏</button>
+      </div>
+
+      <div id="guest-wait" class="guest-wait hidden">
+        等待房主选择卡组并开始游戏…
+      </div>
+
+      <p class="panel-tip">拖动画面可环视圆桌，点击顶部玩家名可拉近看清对方额头上的牌。</p>
+    </aside>
+
+    <!-- 对局底部操作栏（仅 playing 状态显示） -->
+    <footer id="play-bar" class="play-bar hidden">
+      <div class="hud-pill view-group">
+        <button class="seg-btn active" data-view="default">平衡</button>
+        <button class="seg-btn" data-view="players">看大家</button>
+        <button class="seg-btn" data-view="table">看牌板</button>
+        <span class="sep"></span>
+        <button id="btn-reset-flips" class="text-btn" title="将翻倒的牌全部立起">全部立起</button>
+      </div>
+
+      <div class="hud-pill emote-group">
+        <button class="emote-btn" data-emote="ask">✋ 提问</button>
+        <button class="emote-btn" data-emote="yes">✅ 是</button>
+        <button class="emote-btn" data-emote="no">❌ 不是</button>
+        <button class="emote-btn" data-emote="laugh">😂</button>
+      </div>
+
+      <div class="hud-pill guess-group">
+        <span id="self-remaining" class="remaining-tag">剩 16 张</span>
+        <button id="btn-guess" class="btn btn-primary btn-sm">我要猜牌</button>
+        <button id="btn-reveal" class="btn btn-ghost btn-sm hidden">揭晓</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 猜牌弹窗 -->
+  <div id="modal-guess" class="modal hidden">
+    <div class="card modal-card">
+      <div class="panel-head">
+        <h2>猜出你额头上的牌</h2>
+        <button class="icon-btn" data-close="modal-guess">✕</button>
+      </div>
+      <p class="modal-sub">点击你认为贴在自己额头上的卡牌。猜错会冷却 5 秒并自动排除该牌。</p>
+      <div id="guess-grid" class="guess-grid"></div>
+    </div>
+  </div>
+
+  <!-- 结算揭晓弹窗 -->
+  <div id="modal-result" class="modal hidden">
+    <div class="card modal-card result-card">
+      <div class="panel-head">
+        <h2 id="result-title">本局揭晓</h2>
+        <button class="icon-btn" data-close="modal-result">✕</button>
+      </div>
+      <div id="result-list" class="result-list"></div>
+      <div id="result-host-actions" class="modal-actions hidden">
+        <button id="btn-back-lobby" class="btn btn-secondary">回大厅换卡组</button>
+        <button id="btn-next-round" class="btn btn-primary">再来一局</button>
+      </div>
+      <p id="result-guest-tip" class="modal-sub hidden">等待房主开启下一局…</p>
+    </div>
+  </div>
+
+  <!-- 自定义卡组编辑器 -->
+  <div id="modal-custom" class="modal hidden">
+    <div class="card modal-card custom-card">
+      <div class="panel-head">
+        <h2>新建自定义卡组</h2>
+        <button class="icon-btn" data-close="modal-custom">✕</button>
+      </div>
+
+      <div class="field">
+        <label for="custom-deck-name">卡组名称</label>
+        <input id="custom-deck-name" type="text" maxlength="24" placeholder="例如：宿舍好友、热门电影" />
+      </div>
+
+      <div class="custom-tools">
+        <div class="field">
+          <label for="custom-bulk-text">批量输入文字卡牌（每行一张）</label>
+          <div class="bulk-row">
+            <textarea id="custom-bulk-text" rows="3" placeholder="周杰伦&#10;林俊杰&#10;陈奕迅&#10;邓紫棋"></textarea>
+            <button id="btn-add-text-cards" class="btn btn-secondary btn-sm">添加到列表</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>或上传本地图片（可多选，自动压缩同步给全桌）</label>
+          <input id="custom-image-input" type="file" accept="image/*" multiple />
+        </div>
+      </div>
+
+      <div class="custom-list-head">
+        <span>已添加卡牌（至少 4 张，最多 40 张）</span>
+        <strong id="custom-count">0 张</strong>
+      </div>
+      <div id="custom-card-list" class="custom-card-list"></div>
+
+      <div class="modal-actions">
+        <button class="btn btn-ghost" data-close="modal-custom">取消</button>
+        <button id="btn-save-custom" class="btn btn-primary">保存并使用该卡组</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
