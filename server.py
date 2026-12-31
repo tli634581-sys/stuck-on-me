@@ -445,7 +445,9 @@ class GameServer:
                 return
             bot_idx = len([p for p in room.players if p.is_bot])
             bot_name = BOT_NAMES[bot_idx % len(BOT_NAMES)]
-            bot_color = BOT_COLORS[bot_idx % len(BOT_COLORS)]
+            used_colors = {p.color.upper() for p in room.players}
+            avail_colors = [c for c in BOT_COLORS if c.upper() not in used_colors]
+            bot_color = avail_colors[0] if avail_colors else BOT_COLORS[bot_idx % len(BOT_COLORS)]
             bot = Player(f"bot_{uuid.uuid4().hex[:6]}", bot_name, bot_color, None, is_bot=True)
             room.players.append(bot)
             room.last_event = {"kind": "system", "text": f"已添加 {bot_name}（仅用于单人预览）"}
